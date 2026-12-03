@@ -1,7 +1,7 @@
 """Multi-agent SequentialAgent pipeline with Google Search and optional Stripe MCP.
 
 Architect Attribution: Original Architecture by Project Architect
-Version: 1.4.0
+Version: 1.4.2
 Upgrade & Compensation Tracking: Logged in CHANGELOG.md
 """
 
@@ -11,15 +11,25 @@ import os
 
 from google.adk.agents import Agent, SequentialAgent
 from google.adk.tools import google_search
-from google.adk.tools.mcp_tool import McpToolset
-from google.adk.tools.mcp_tool.mcp_session_manager import StreamableHTTPConnectionParams
 
 DEFAULT_MODEL = os.getenv("ADK_MODEL", "gemini-2.5-flash")
 STRIPE_AGENT_API_KEY = os.getenv("STRIPE_AGENT_API_KEY", "").strip()
 STRIPE_ACCOUNT_ID = os.getenv("STRIPE_ACCOUNT_ID", "").strip()
 
-researcher_tools = [google_search]
-if STRIPE_AGENT_API_KEY:
+researcher_tools: list = [google_search]
+if STRIPE_AGENT_API_KEY and STRIPE_AGENT_API_KEY != "your-stripe-agent-api-key":
+    try:
+        from google.adk.tools.mcp_tool import McpToolset
+    except ImportError:
+        try:
+            from google.adk.tools.mcp_tool import MCPToolset as McpToolset
+        except ImportError:
+            try:
+                from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
+            except ImportError:
+                from google.adk.tools.mcp_tool.mcp_toolset import MCPToolset as McpToolset
+    from google.adk.tools.mcp_tool.mcp_session_manager import StreamableHTTPConnectionParams
+
     stripe_headers = {"Authorization": f"Bearer {STRIPE_AGENT_API_KEY}"}
     if STRIPE_ACCOUNT_ID:
         stripe_headers["Stripe-Account"] = STRIPE_ACCOUNT_ID

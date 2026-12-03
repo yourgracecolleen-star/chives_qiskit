@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gemini ADK Visual Editor</title>
+  <style>
+    :root { --bg:#0f172a; --panel:#1e293b; --card:#0b1220; --border:#334155; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --warn:#f59e0b; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; display:flex; flex-direction:column; }
+    header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:12px 20px; background:var(--panel); border-bottom:1px solid var(--border); }
+    header h1 { margin:0; font-size:1.05rem; }
+    .badge { display:inline-flex; align-items:center; gap:6px; font-size:0.78rem; padding:4px 10px; border-radius:999px; border:1px solid var(--border); background:var(--card); }
+    .dot { width:8px; height:8px; border-radius:50%; background:var(--ok); }
+    .dot.warn { background:var(--warn); }
+    .grid { flex:1; display:grid; grid-template-columns:1.1fr 1fr 1.1fr; gap:14px; padding:14px; }
+    @media (max-width:1080px) { .grid { grid-template-columns:1fr; } }
+    .panel { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:12px; }
+    .panel h2 { margin:0; font-size:0.92rem; color:var(--accent); display:flex; justify-content:space-between; align-items:center; }
+    .node { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:10px 12px; cursor:pointer; }
+    .node.active { border-color:var(--accent); }
+    .node-head { display:flex; justify-content:space-between; align-items:center; font-weight:600; font-size:0.9rem; }
+    .node-meta { font-size:0.78rem; color:var(--muted); margin-top:4px; }
+    .arrow { text-align:center; color:var(--muted); font-size:0.85rem; margin:-4px 0; }
+    label { display:block; font-size:0.78rem; color:var(--muted); margin-bottom:4px; }
+    input, select, textarea { width:100%; background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:8px 10px; font-family:inherit; font-size:0.86rem; }
+    textarea { min-height:84px; resize:vertical; }
+    .code { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:0.8rem; min-height:280px; white-space:pre; }
+    .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    button { background:var(--accent); color:#082f49; border:none; border-radius:6px; padding:7px 12px; font-weight:600; font-size:0.82rem; cursor:pointer; }
+    button.secondary { background:var(--card); color:var(--text); border:1px solid var(--border); }
+    .chat-log { background:var(--card); border:1px solid var(--border); border-radius:6px; padding:10px; min-height:150px; max-height:240px; overflow-y:auto; font-size:0.84rem; white-space:pre-wrap; }
+    footer { padding:8px 20px; font-size:0.75rem; color:var(--muted); border-top:1px solid var(--border); background:var(--panel); display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Gemini ADK Visual Editor</h1>
+    <div class="row">
+      <span class="badge"><span id="valDot" class="dot"></span><span id="valText">Schema Valid</span></span>
+      <button class="secondary" onclick="addAgent()">+ Add Sub-Agent</button>
+      <button onclick="downloadFile()">Download</button>
+    </div>
+  </header>
+  <main class="grid">
+    <section class="panel">
+      <h2>Pipeline Graph <span class="badge">SequentialAgent</span></h2>
+      <div class="node">
+        <div class="node-head"><span id="rootNameLabel">research_pipeline</span><span class="badge">root_agent</span></div>
+        <div class="node-meta" id="rootDescLabel"></div>
+      </div>
+      <div id="graphNodes"></div>
+    </section>
+    <section class="panel">
+      <h2>Agent Inspector <span class="badge" id="selectedBadge">researcher_agent</span></h2>
+      <div><label for="fName">Agent Name</label><input id="fName" oninput="updateField('name', this.value)" /></div>
+      <div><label for="fModel">Gemini Model</label>
+        <select id="fModel" onchange="updateField('model', this.value)">
+          <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+          <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+          <option value="gemini-flash-latest">gemini-flash-latest</option>
+        </select>
+      </div>
+      <div><label for="fDesc">Description</label><input id="fDesc" oninput="updateField('description', this.value)" /></div>
+      <div><label for="fOutputKey">Session State output_key</label><input id="fOutputKey" oninput="updateField('output_key', this.value)" /></div>
+      <div><label for="fTools">Tools (comma-separated)</label><input id="fTools" oninput="updateTools(this.value)" /></div>
+      <div><label for="fInstruction">System Instruction</label><textarea id="fInstruction" oninput="updateField('instruction', this.value)"></textarea></div>
+    </section>
+    <section class="panel">
+      <h2>Live Code &amp; YAML Sync
+        <span class="row">
+          <button class="secondary" onclick="setFormat('yaml')">YAML</button>
+          <button class="secondary" onclick="setFormat('python')">Python</button>
+          <button class="secondary" onclick="copyCode()">Copy</button>
+        </span>
+      </h2>
+      <textarea id="codeView" class="code" readonly></textarea>
+      <h2>Live Test (adk api_server)</h2>
+      <div class="row">
+        <input id="apiUrl" value="http://127.0.0.1:8000" style="flex:1" />
+        <button onclick="sendTestPrompt()">Send</button>
+      </div>
+      <input id="testPrompt" value="What are the newest features in Google ADK?" />
+      <div id="chatLog" class="chat-log">Start adk api_server, then click Send to test.</div>
+    </section>
+  </main>
+  <footer>
+    <span>Architect Attribution: Original Architecture by Project Architect</span>
+    <span>Version 1.3.0 | ADK SequentialAgent Editor</span>
+  </footer>
+  <script>
+    const state = {
+      format: 'python', selectedIndex: 0,
+      root: { name: 'research_pipeline', type: 'SequentialAgent', description: 'Runs researcher_agent followed by synthesizer_agent in a fixed sequence.' },
+      agents: [
+        { name: 'researcher_agent', model: 'gemini-2.5-flash', description: 'Gathers live, grounded facts on a user topic using Google Search.', output_key: 'research_findings', tools: ['google_search'], instruction: "You are a focused research specialist. Use the google_search tool to gather current, verified facts for the user's request. Summarize your findings clearly as concise bullet points with source links." },
+        { name: 'synthesizer_agent', model: 'gemini-2.5-flash', description: 'Transforms research_findings into a clear, actionable final report.', output_key: 'final_report', tools: [], instruction: 'You are a senior technical writer. Read {research_findings} from session state and produce a concise, well-structured final response for the user. Preserve source attributions and do not invent facts outside the findings.' }
+      ]
+    };
+    function validate() {
+      const issues = [];
+      state.agents.forEach(a => {
+        if (!a.name.trim()) issues.push('Missing agent name');
+        if (!a.description.trim()) issues.push(a.name + ': missing description');
+        if (!a.instruction.trim()) issues.push(a.name + ': missing instruction');
+      });
+      document.getElementById('valDot').classList.toggle('warn', issues.length > 0);
+      document.getElementById('valText').textContent = issues.length ? issues[0] : 'Schema Valid';
+    }
+    function renderGraph() {
+      document.getElementById('rootNameLabel').textContent = state.root.name;
+      document.getElementById('rootDescLabel').textContent = state.root.description;
+      const c = document.getElementById('graphNodes'); c.innerHTML = '';
+      state.agents.forEach((a, idx) => {
+        const arrow = document.createElement('div'); arrow.className = 'arrow';
+        arrow.textContent = idx === 0 ? '▼ starts' : '▼ passes state'; c.appendChild(arrow);
+        const card = document.createElement('div');
+        card.className = 'node' + (idx === state.selectedIndex ? ' active' : '');
+        card.onclick = () => { state.selectedIndex = idx; renderAll(); };
+        card.innerHTML = `<div class="node-head"><span>${a.name}</span><span class="badge">${a.model}</span></div><div class="node-meta">tools: ${a.tools.length ? a.tools.join(', ') : 'none'} | output_key: ${a.output_key || 'none'}</div>`;
+        c.appendChild(card);
+      });
+    }
+    function renderInspector() {
+      const a = state.agents[state.selectedIndex];
+      document.getElementById('selectedBadge').textContent = a.name;
+      document.getElementById('fName').value = a.name;
+      document.getElementById('fModel').value = a.model;
+      document.getElementById('fDesc').value = a.description;
+      document.getElementById('fOutputKey').value = a.output_key;
+      document.getElementById('fTools').value = a.tools.join(', ');
+      document.getElementById('fInstruction').value = a.instruction;
+    }
+    function toPython() {
+      const defs = state.agents.map(a => {
+        const tools = a.tools.length ? `\n    tools=[${a.tools.join(', ')}],` : '';
+        const outKey = a.output_key ? `\n    output_key="${a.output_key}",` : '';
+        return `${a.name} = Agent(\n    name="${a.name}",\n    model="${a.model}",\n    description=${JSON.stringify(a.description)},\n    instruction=${JSON.stringify(a.instruction)},${tools}${outKey}\n)`;
+      }).join('\n\n');
+      return `from google.adk.agents import Agent, SequentialAgent\nfrom google.adk.tools import google_search\n\n${defs}\n\nroot_agent = SequentialAgent(\n    name="${state.root.name}",\n    description=${JSON.stringify(state.root.description)},\n    sub_agents=[${state.agents.map(a => a.name).join(', ')}],\n)`;
+    }
+    function toYaml() {
+      const subs = state.agents.map(a => {
+        const tools = a.tools.length ? `\n    tools:\n${a.tools.map(t => `      - name: ${t}`).join('\n')}` : '';
+        const outKey = a.output_key ? `\n    output_key: ${a.output_key}` : '';
+        return `  - name: ${a.name}\n    model: ${a.model}\n    description: ${JSON.stringify(a.description)}\n    instruction: ${JSON.stringify(a.instruction)}${tools}${outKey}`;
+      }).join('\n');
+      return `name: ${state.root.name}\nagent_class: ${state.root.type}\ndescription: ${JSON.stringify(state.root.description)}\nsub_agents:\n${subs}`;
+    }
+    function renderCode() { document.getElementById('codeView').value = state.format === 'yaml' ? toYaml() : toPython(); }
+    function renderAll() { validate(); renderGraph(); renderInspector(); renderCode(); }
+    function updateField(k, v) { state.agents[state.selectedIndex][k] = v; validate(); renderGraph(); renderCode(); }
+    function updateTools(v) { state.agents[state.selectedIndex].tools = v.split(',').map(s => s.trim()).filter(Boolean); renderGraph(); renderCode(); }
+    function setFormat(f) { state.format = f; renderCode(); }
+    function addAgent() {
+      const n = state.agents.length + 1;
+      state.agents.push({ name: `step_${n}_agent`, model: 'gemini-2.5-flash', description: 'Additional pipeline step.', output_key: `step_${n}_output`, tools: [], instruction: 'Process the previous step output.' });
+      state.selectedIndex = state.agents.length - 1; renderAll();
+    }
+    function copyCode() { navigator.clipboard.writeText(document.getElementById('codeView').value); }
+    function downloadFile() {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([document.getElementById('codeView').value], { type: 'text/plain' }));
+      a.download = state.format === 'yaml' ? 'root_agent.yaml' : 'agent.py'; a.click();
+    }
+    async function sendTestPrompt() {
+      const baseUrl = document.getElementById('apiUrl').value.replace(/\/$/, '');
+      const prompt = document.getElementById('testPrompt').value.trim();
+      const log = document.getElementById('chatLog');
+      if (!prompt) return;
+      log.textContent = 'Sending to ' + baseUrl + '...';
+      try {
+        const res = await fetch(`${baseUrl}/run`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ app_name: state.root.name, user_id: 'editor_user', session_id: 'editor_session', new_message: { role: 'user', parts: [{ text: prompt }] } })
+        });
+        log.textContent = JSON.stringify(await res.json(), null, 2);
+      } catch (err) { log.textContent = 'Could not reach adk api_server: ' + err.message; }
+    }
+    renderAll();
+  </script>
+</body>
+</html>

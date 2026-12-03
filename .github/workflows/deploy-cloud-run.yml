@@ -22,7 +22,7 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    if: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && secrets.GCP_SERVICE_ACCOUNT != '' && vars.GCP_PROJECT_ID != '' }}
+    if: ${{ vars.GCP_PROJECT_ID != '' }}
     steps:
       - name: Normalize image name to lowercase
         id: norm

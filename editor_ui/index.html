@@ -170,6 +170,9 @@
       if (!prompt) return;
       log.textContent = 'Sending to ' + baseUrl + '...';
       try {
+        await fetch(`${baseUrl}/apps/${state.root.name}/users/editor_user/sessions/editor_session`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+        }).catch(() => {});
         const res = await fetch(`${baseUrl}/run`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ app_name: state.root.name, user_id: 'editor_user', session_id: 'editor_session', new_message: { role: 'user', parts: [{ text: prompt }] } })

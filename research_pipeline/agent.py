@@ -1,68 +1,47 @@
-"""Multi-agent SequentialAgent pipeline with a custom search tool.
+"""Multi-agent SequentialAgent pipeline with Google Search and optional Stripe MCP.
 
 Architect Attribution: Original Architecture by Project Architect
-Version: 1.0.0
+Version: 1.4.0
 Upgrade & Compensation Tracking: Logged in CHANGELOG.md
 """
 
 from __future__ import annotations
 
 import os
-from typing import Any
 
 from google.adk.agents import Agent, SequentialAgent
-from google.adk.tools.tool_context import ToolContext
+from google.adk.tools import google_search
+from google.adk.tools.mcp_tool import McpToolset
+from google.adk.tools.mcp_tool.mcp_session_manager import StreamableHTTPConnectionParams
 
 DEFAULT_MODEL = os.getenv("ADK_MODEL", "gemini-2.5-flash")
+STRIPE_AGENT_API_KEY = os.getenv("STRIPE_AGENT_API_KEY", "").strip()
+STRIPE_ACCOUNT_ID = os.getenv("STRIPE_ACCOUNT_ID", "").strip()
 
-
-def custom_search(
-    query: str,
-    max_results: int = 5,
-    tool_context: ToolContext | None = None,
-) -> dict[str, Any]:
-    """Search for information on a topic and store query history in session state.
-
-    Args:
-        query: The search query string to look up.
-        max_results: Maximum number of results to return (default: 5).
-        tool_context: ADK ToolContext injected automatically for session state access.
-
-    Returns:
-        A dictionary containing status, query, and structured search results.
-    """
-    if tool_context is not None:
-        history = tool_context.state.get("search_history", [])
-        history.append(query)
-        tool_context.state["search_history"] = history
-
-    # Replace this stub with your live search backend (e.g., Vertex AI Search or custom API).
-    sample_results = [
-        {
-            "title": f"Overview of {query}",
-            "snippet": f"Key concepts, architecture, and recent updates related to {query}.",
-            "source": "internal-knowledge-index",
-        }
-    ][:max_results]
-
-    return {
-        "status": "success",
-        "query": query,
-        "result_count": len(sample_results),
-        "results": sample_results,
-    }
-
+researcher_tools = [google_search]
+if STRIPE_AGENT_API_KEY:
+    stripe_headers = {"Authorization": f"Bearer {STRIPE_AGENT_API_KEY}"}
+    if STRIPE_ACCOUNT_ID:
+        stripe_headers["Stripe-Account"] = STRIPE_ACCOUNT_ID
+    researcher_tools.append(
+        McpToolset(
+            connection_params=StreamableHTTPConnectionParams(
+                url="https://mcp.stripe.com",
+                headers=stripe_headers,
+            )
+        )
+    )
 
 researcher_agent = Agent(
     name="researcher_agent",
     model=DEFAULT_MODEL,
-    description="Gathers structured facts on a user topic using the custom_search tool.",
+    description="Gathers live facts via Google Search and Stripe account data via Stripe MCP.",
     instruction=(
-        "You are a focused research specialist. Use the custom_search tool to gather "
-        "relevant facts for the user's request. Summarize your findings clearly as "
-        "concise bullet points with sources."
+        "You are a focused research specialist. Use google_search for public web facts, "
+        "and use the Stripe MCP tools (when available) for Stripe balances, payouts, "
+        "customers, or subscriptions. Summarize your findings clearly as concise bullet points."
     ),
-    tools=[custom_search],
+    tools=researcher_tools,
     output_key="research_findings",
 )
 
@@ -73,7 +52,7 @@ synthesizer_agent = Agent(
     instruction=(
         "You are a senior technical writer. Read {research_findings} from session state "
         "and produce a concise, well-structured final response for the user. "
-        "Do not invent facts outside the provided findings."
+        "Preserve source attributions and exact figures; do not invent facts."
     ),
     output_key="final_report",
 )

@@ -1,3 +1,7 @@
+<<<<<<< HEAD
 fastapi
 uvicorn
 pydantic
+=======
+google-adk>=1.0.0
+>>>>>>> eab9ba5515 (feat: add ADK research_pipeline Docker and release workflow)

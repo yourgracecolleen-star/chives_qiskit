@@ -1,49 +1,29 @@
-name: Deploy ADK Pipeline to Cloud Run
+name: Build and Run Without Cloud
 
 on:
-  workflow_dispatch:
-    inputs:
-      region:
-        description: "GCP Cloud Run region"
-        required: true
-        default: "us-central1"
-      service_name:
-        description: "Cloud Run service name"
-        required: true
-        default: "adk-research-pipeline"
-
-permissions:
-  contents: read
-  id-token: write
-
-env:
-  REGISTRY: ghcr.io
+  push:
+    branches: [ main, release ]
+  pull_request:
+    branches: [ main, release ]
 
 jobs:
-  deploy:
+  build-and-run:
     runs-on: ubuntu-latest
-    if: ${{ vars.GCP_PROJECT_ID != '' }}
+
     steps:
-      - name: Normalize image name to lowercase
-        id: norm
-        run: echo "image=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Authenticate to Google Cloud (Workload Identity Federation)
-        uses: google-github-actions/auth@v2
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          python-version: '3.11'
 
-      - name: Set up Cloud SDK
-        uses: google-github-actions/setup-gcloud@v2
-
-      - name: Deploy container to Cloud Run (Vertex AI backend)
+      - name: Install dependencies
         run: |
-          gcloud run deploy "${{ inputs.service_name }}" \
-            --image "${{ env.REGISTRY }}/${{ steps.norm.outputs.image }}:release" \
-            --project "${{ vars.GCP_PROJECT_ID }}" \
-            --region "${{ inputs.region }}" \
-            --platform managed \
-            --allow-unauthenticated \
-            --port 8000 \
-            --set-env-vars "GOOGLE_GENAI_USE_VERTEXAI=TRUE,GOOGLE_CLOUD_PROJECT=${{ vars.GCP_PROJECT_ID }},GOOGLE_CLOUD_LOCATION=global,ADK_MODEL=gemini-2.5-flash"
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+
+      - name: Run application or tests
+        run: |
+          python main.py

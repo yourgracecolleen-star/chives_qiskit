@@ -1,0 +1,27 @@
+name: Deploy to Cloud Run
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: "projects/995082526730/locations/global/workloadIdentityPools/github-actions-pool/providers/github-oidc-provider"
+          service_account: "github-cloudrun-deployer@studio-1648874061-5a96c.iam.gserviceaccount.com"
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Verify gcloud auth
+        run: gcloud auth list --filter=status:ACTIVE --format="value(account)"

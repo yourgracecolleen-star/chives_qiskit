@@ -26,4 +26,11 @@ jobs:
 
       - name: Run application or tests
         run: |
-          python main.py
+          if [ -f brain.py ]; then
+            python brain.py
+          elif [ -f main.py ]; then
+            python main.py
+          else
+            ls -la
+            exit 1
+          fi

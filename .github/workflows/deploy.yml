@@ -9,6 +9,12 @@ permissions:
   contents: read
   id-token: write
 
+env:
+  PROJECT_ID: studio-1648874061-5a96c
+  REGION: us-central1
+  SERVICE_NAME: chives-qiskit-service
+  IMAGE_URI: us-central1-docker.pkg.dev/studio-1648874061-5a96c/chives-repo/chives-qiskit:latest
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -23,5 +29,19 @@ jobs:
 
       - uses: google-github-actions/setup-gcloud@v2
 
-      - name: Verify gcloud auth
-        run: gcloud auth list --filter=status:ACTIVE --format="value(account)"
+      - name: Configure Artifact Registry Docker auth
+        run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
+
+      - name: Build and push container image
+        run: |
+          docker build -t "$IMAGE_URI" .
+          docker push "$IMAGE_URI"
+
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy "$SERVICE_NAME" \
+            --project="$PROJECT_ID" \
+            --region="$REGION" \
+            --image="$IMAGE_URI" \
+            --platform="managed" \
+            --allow-unauthenticated

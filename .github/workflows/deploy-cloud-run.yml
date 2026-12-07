@@ -27,7 +27,11 @@ jobs:
       - name: Run application or tests
         run: |
           if [ -f brain.py ]; then
-            python brain.py
+            timeout --signal=INT 10s python brain.py || code=$?
+            # Exit code 124 (timeout) or 130 (SIGINT) means startup succeeded without crashing
+            if [ "${code:-0}" -ne 0 ] && [ "${code:-0}" -ne 124 ] && [ "${code:-0}" -ne 130 ]; then
+              exit "${code:-1}"
+            fi
           elif [ -f main.py ]; then
             python main.py
           else

@@ -17,24 +17,26 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: "pip"
 
-      - name: Install Qiskit and test runner from prebuilt wheels
+      - name: Install Qiskit, Aer, Runtime, and pytest from binary wheels
         run: |
           python -m pip install --upgrade pip
-          pip install --only-binary=:all: qiskit pytest
+          pip install --only-binary=:all: qiskit qiskit-aer qiskit-ibm-runtime pytest
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
-      - name: Verify Qiskit import and version
+      - name: Verify installed packages
         run: |
-          python -c "import qiskit; print('Qiskit version:', qiskit.__version__)"
+          python -c "import qiskit, qiskit_aer, qiskit_ibm_runtime; print('qiskit:', qiskit.__version__); print('qiskit-aer:', qiskit_aer.__version__); print('qiskit-ibm-runtime:', qiskit_ibm_runtime.__version__)"
 
       - name: Run pytest
+        env:
+          IBM_QUANTUM_TOKEN: ${{ secrets.IBM_QUANTUM_TOKEN }}
         run: |
           pytest -v
